@@ -95,18 +95,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--accent-secondary);
+    color: var(--text-primary);
     border: 2px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 0 30px rgba(139, 92, 246, 0.2);
+    box-shadow: 0 0 30px rgba(255, 255, 255, 0.05);
 }
 
-.text-gradient {
-    background: var(--accent-gradient);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    font-size: 2rem;
-    margin-top: 0.5rem;
-}
+/* Removed colorful gradient texts for monochrome theme */
 
 .highlights-list {
     list-style: none;
@@ -130,10 +124,10 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--accent-primary);
+    background: var(--text-primary);
     margin-top: 8px;
     flex-shrink: 0;
-    box-shadow: 0 0 10px var(--accent-primary);
+    box-shadow: 0 0 10px var(--text-primary);
 }
 
 .flex-col {

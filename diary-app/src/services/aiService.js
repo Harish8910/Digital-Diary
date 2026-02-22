@@ -4,10 +4,8 @@ const API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 
 export async function askMockAI(userMessage, contextEntries = []) {
     if (!API_KEY || API_KEY === 'your_google_api_key_here') {
-        return "Error: Please add your Google Gemini API key to the .env.local file in the root directory.";
+        return "Error: Please add your API key to the .env.local file in the root directory.";
     }
-
-    const ai = new GoogleGenAI({ apiKey: API_KEY });
 
     // Build the context from recent entries (up to 10 entries)
     const recentEntries = contextEntries.slice(0, 10);
@@ -19,17 +17,38 @@ Here is the user's recent diary history:\n${contextText}\n\n
 Respond naturally and supportively. Don't mention that you are an AI or reading their entries explicitly unless asked.`;
 
     try {
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: userMessage,
-            config: {
-                systemInstruction: systemPrompt
-            }
-        });
+        if (API_KEY.startsWith('sk-or-')) {
+            const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${API_KEY}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    model: "google/gemini-2.5-flash",
+                    messages: [
+                        { role: "system", content: systemPrompt },
+                        { role: "user", content: userMessage }
+                    ]
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error?.message || "OpenRouter Error");
+            return data.choices[0].message.content;
+        } else {
+            const ai = new GoogleGenAI({ apiKey: API_KEY });
+            const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: userMessage,
+                config: {
+                    systemInstruction: systemPrompt
+                }
+            });
 
-        return response.text;
+            return response.text;
+        }
     } catch (error) {
-        console.error("Google AI Error:", error);
+        console.error("AI Error:", error);
         return "I'm having trouble connecting right now. Please check your API key and connection.";
     }
 }
@@ -37,7 +56,7 @@ Respond naturally and supportively. Don't mention that you are an AI or reading 
 export async function generateWeeklyWrapMock(entries) {
     if (!API_KEY || API_KEY === 'your_google_api_key_here') {
         return {
-            summary: "Please add your Google API key to see your weekly wrap.",
+            summary: "Please add your API key to see your weekly wrap.",
             dominantEmotion: 'neutral',
             highlights: []
         };
@@ -57,7 +76,6 @@ export async function generateWeeklyWrapMock(entries) {
         };
     }
 
-    const ai = new GoogleGenAI({ apiKey: API_KEY });
     const contextText = weekEntries.map(e => `[${new Date(e.date).toLocaleDateString()}]\nEntry: ${e.text}`).join('\n\n');
 
     const systemPrompt = `You are Aura, an empathetic AI that summarizes the user's weekly diary entries into a beautiful "Weekly Wrap".
@@ -74,17 +92,41 @@ Analyze the provided entries from the past 7 days and generate a JSON response s
 Here are the user's entries for the week:\n${contextText}`;
 
     try {
-        const response = await ai.models.generateContent({
-            model: 'gemini-2.5-flash',
-            contents: systemPrompt, // For this prompt style, the instructions serve as the main prompt
-            config: {
-                responseMimeType: 'application/json'
-            }
-        });
+        if (API_KEY.startsWith('sk-or-')) {
+            const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                method: "POST",
+                headers: {
+                    "Authorization": `Bearer ${API_KEY}`,
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    model: "google/gemini-2.5-flash",
+                    messages: [
+                        { role: "user", content: systemPrompt }
+                    ],
+                    response_format: { type: "json_object" }
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error?.message || "OpenRouter Error");
 
-        return JSON.parse(response.text);
+            let content = data.choices[0].message.content;
+            content = content.replace(/```json/g, '').replace(/```/g, '').trim();
+            return JSON.parse(content);
+        } else {
+            const ai = new GoogleGenAI({ apiKey: API_KEY });
+            const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: systemPrompt,
+                config: {
+                    responseMimeType: 'application/json'
+                }
+            });
+
+            return JSON.parse(response.text);
+        }
     } catch (error) {
-        console.error("Google AI Error generating wrap:", error);
+        console.error("AI Error generating wrap:", error);
         return {
             summary: "There was an error generating your weekly wrap from the API.",
             dominantEmotion: 'error',

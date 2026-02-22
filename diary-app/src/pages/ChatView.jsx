@@ -1,11 +1,18 @@
 import { useState, useRef, useEffect } from 'react';
 import { useDiaryData } from '../hooks/useDiaryData';
 import { askMockAI } from '../services/aiService';
-import { Send, Sparkles, User, RefreshCw } from 'lucide-react';
+import { Send, Sparkles, User, RefreshCw, Loader2 } from 'lucide-react';
 import './ChatView.css';
 
+const Spinner = ({ text }) => (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem', color: 'var(--text-secondary)' }}>
+        <Loader2 size={32} className="animate-spin" />
+        <p>{text}</p>
+    </div>
+);
+
 export default function ChatView() {
-    const { chatHistory, addChatMessage, entries, clearChat } = useDiaryData();
+    const { chatHistory, addChatMessage, entries, clearChat, loading } = useDiaryData();
     const [input, setInput] = useState('');
     const [isTyping, setIsTyping] = useState(false);
     const messagesEndRef = useRef(null);
@@ -17,6 +24,14 @@ export default function ChatView() {
     useEffect(() => {
         scrollToBottom();
     }, [chatHistory, isTyping]);
+
+    if (loading) {
+        return (
+            <div className="chat-container flex-center">
+                <Spinner text="Loading your companion..." />
+            </div>
+        );
+    }
 
     const handleSend = async (e) => {
         e.preventDefault();
@@ -41,8 +56,8 @@ export default function ChatView() {
 
                 <div className="chat-header">
                     <div className="flex-center gap-2">
-                        <Sparkles className="text-accent" size={24} />
-                        <h2>Aura Companion</h2>
+                        <Sparkles size={24} />
+                        <h2>Chat with Aura</h2>
                     </div>
                     <button className="btn-icon" onClick={clearChat} title="Clear Chat">
                         <RefreshCw size={18} />

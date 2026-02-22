@@ -1,28 +1,67 @@
 import { useState, useEffect } from 'react';
-
-const STORAGE_KEY_ENTRIES = 'aura_diary_entries';
-const STORAGE_KEY_CHAT = 'aura_chat_history';
+import { supabase } from '../lib/supabaseClient';
+import { useAuth } from '../contexts/AuthContext';
 
 export function useDiaryData() {
-    const [entries, setEntries] = useState(() => {
-        const saved = localStorage.getItem(STORAGE_KEY_ENTRIES);
-        return saved ? JSON.parse(saved) : [];
-    });
-
-    const [chatHistory, setChatHistory] = useState(() => {
-        const saved = localStorage.getItem(STORAGE_KEY_CHAT);
-        return saved ? JSON.parse(saved) : [];
-    });
+    const { user } = useAuth();
+    const [entries, setEntries] = useState([]);
+    const [chatHistory, setChatHistory] = useState([]);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        localStorage.setItem(STORAGE_KEY_ENTRIES, JSON.stringify(entries));
-    }, [entries]);
+        let isMounted = true;
 
-    useEffect(() => {
-        localStorage.setItem(STORAGE_KEY_CHAT, JSON.stringify(chatHistory));
-    }, [chatHistory]);
+        if (!user) {
+            setTimeout(() => {
+                if (isMounted) {
+                    setEntries([]);
+                    setChatHistory([]);
+                    setLoading(false);
+                }
+            }, 0);
+            return;
+        }
 
-    const addEntry = (title, text, customDate, customTime) => {
+        const fetchData = async () => {
+            setLoading(true);
+
+            // Fetch Entries
+            const { data: entriesData, error: entriesError } = await supabase
+                .from('entries')
+                .select('*')
+                .eq('user_id', user.id)
+                .order('date', { ascending: false });
+
+            if (!entriesError && entriesData) {
+                setEntries(entriesData);
+            }
+
+            // Fetch Chat History
+            const { data: chatData, error: chatError } = await supabase
+                .from('chat_history')
+                .select('*')
+                .eq('user_id', user.id)
+                .order('timestamp', { ascending: true });
+
+            if (!chatError && chatData) {
+                setChatHistory(chatData);
+            }
+
+            if (isMounted) {
+                setLoading(false);
+            }
+        };
+
+        fetchData();
+
+        return () => {
+            isMounted = false;
+        };
+    }, [user]);
+
+    const addEntry = async (title, text, customDate, customTime) => {
+        if (!user) return null;
+
         let entryDate = new Date();
         if (customDate) {
             const timeStr = customTime || '12:00';
@@ -30,53 +69,119 @@ export function useDiaryData() {
         }
 
         const newEntry = {
-            id: Date.now().toString(),
+            user_id: user.id,
             date: entryDate.toISOString(),
             title: title || 'Untitled Entry',
             text
-            // Removed emotion field as requested
         };
-        setEntries(prev => [newEntry, ...prev]);
-        return newEntry;
+
+        const { data, error } = await supabase
+            .from('entries')
+            .insert([newEntry])
+            .select()
+            .single();
+
+        if (error) {
+            console.error("Error adding entry:", error);
+            return null;
+        }
+
+        setEntries(prev => [data, ...prev].sort((a, b) => new Date(b.date) - new Date(a.date)));
+        return data;
     };
 
-    const updateEntry = (id, title, text, customDate, customTime) => {
+    const updateEntry = async (id, title, text, customDate, customTime) => {
+        if (!user) return;
+
         let entryDateStr = null;
         if (customDate) {
             const timeStr = customTime || '12:00';
             entryDateStr = new Date(`${customDate}T${timeStr}`).toISOString();
         }
 
+        const existingEntry = entries.find(e => e.id === id);
+        if (!existingEntry) return;
+
+        const updates = {
+            title: title || 'Untitled Entry',
+            text,
+            date: entryDateStr || existingEntry.date,
+            lastEdited: new Date().toISOString()
+        };
+
+        const { error } = await supabase
+            .from('entries')
+            .update(updates)
+            .eq('id', id)
+            .eq('user_id', user.id);
+
+        if (error) {
+            console.error("Error updating entry:", error);
+            return;
+        }
+
         setEntries(prev => prev.map(entry => {
             if (entry.id === id) {
-                return {
-                    ...entry,
-                    title: title || 'Untitled Entry',
-                    text,
-                    date: entryDateStr || entry.date,
-                    lastEdited: new Date().toISOString()
-                };
+                return { ...entry, ...updates };
             }
             return entry;
-        }));
+        }).sort((a, b) => new Date(b.date) - new Date(a.date)));
     };
 
-    const deleteEntry = (id) => {
+    const deleteEntry = async (id) => {
+        if (!user) return;
+
+        const { error } = await supabase
+            .from('entries')
+            .delete()
+            .eq('id', id)
+            .eq('user_id', user.id);
+
+        if (error) {
+            console.error("Error deleting entry:", error);
+            return;
+        }
+
         setEntries(prev => prev.filter(entry => entry.id !== id));
     };
 
-    const addChatMessage = (role, text) => {
+    const addChatMessage = async (role, text) => {
+        if (!user) return null;
+
         const newMessage = {
-            id: Date.now().toString(),
+            user_id: user.id,
             timestamp: new Date().toISOString(),
             role, // 'user' | 'assistant'
             text
         };
+
+        // Optimistic UI update
         setChatHistory(prev => [...prev, newMessage]);
+
+        const { error } = await supabase
+            .from('chat_history')
+            .insert([newMessage]);
+
+        if (error) {
+            console.error("Error saving chat message:", error);
+        }
+
         return newMessage;
     };
 
-    const clearChat = () => {
+    const clearChat = async () => {
+        if (!user) return;
+
+        const { error } = await supabase
+            .from('chat_history')
+            .delete()
+            .eq('user_id', user.id);
+
+        if (error) {
+            console.error("Error clearing chat:", error);
+            return;
+        }
+
         setChatHistory([]);
     };
 
@@ -87,6 +192,7 @@ export function useDiaryData() {
         deleteEntry,
         chatHistory,
         addChatMessage,
-        clearChat
+        clearChat,
+        loading
     };
 }
