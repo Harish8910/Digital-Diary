@@ -1,10 +1,17 @@
 import { useState, useEffect } from 'react';
 import { useDiaryData } from '../hooks/useDiaryData';
-import { Save, Plus, Clock, CalendarDays } from 'lucide-react';
+import { Save, Plus, Clock, CalendarDays, Loader2 } from 'lucide-react';
 import './DiaryView.css';
 
+const Spinner = ({ text }) => (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1rem', color: 'var(--text-secondary)' }}>
+        <Loader2 size={32} className="animate-spin" />
+        <p>{text}</p>
+    </div>
+);
+
 export default function DiaryView() {
-    const { entries, addEntry, updateEntry } = useDiaryData();
+    const { entries, addEntry, updateEntry, loading } = useDiaryData();
     const [activeEntry, setActiveEntry] = useState(null);
 
     // Local state for the editor
@@ -50,6 +57,14 @@ export default function DiaryView() {
             weekday: 'short', month: 'short', day: 'numeric'
         });
     };
+
+    if (loading) {
+        return (
+            <div className="diary-container flex-center">
+                <Spinner text="Loading your journal..." />
+            </div>
+        );
+    }
 
     return (
         <div className="diary-container animate-fade-in">
